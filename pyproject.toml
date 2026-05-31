@@ -1,0 +1,19 @@
+[project]
+name = "chat-app-gateway"
+version = "0.1.0"
+description = "this project is a gateway for the AI chatApp"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.31.0",
+    "fastapi>=0.136.3",
+    "httpx>=0.28.1",
+    "passlib[bcrypt]>=1.7.4",
+    "pydantic>=2.13.4",
+    "python-jose[cryptography]>=3.5.0",
+    "python-multipart>=0.0.29",
+    "rabbitmq-client>=2.4.0",
+    "redis>=8.0.0",
+    "sqlalchemy>=2.0.50",
+    "uvicorn>=0.48.0",
+]

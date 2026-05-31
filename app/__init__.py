@@ -1,0 +1,1 @@
+"""Chat app gateway package."""

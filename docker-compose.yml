@@ -1,0 +1,18 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chat-app-gateway:latest
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: dev-secret-key
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+      CORS_ORIGINS: "*"
+      ENABLE_DEMO_WORKER: "true"
+      DATABASE_URL: ""
+      REDIS_URL: ""
+      RABBITMQ_URL: ""
+      OLLAMA_URL: http://host.docker.internal:11434
