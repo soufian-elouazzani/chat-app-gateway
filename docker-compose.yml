@@ -1,3 +1,6 @@
+# Gateway-local stack: API + shared platform services (Redis, RabbitMQ).
+# Start Postgres + worker from ../chat-app-worker, then run this stack.
+
 services:
   gateway:
     build:
@@ -11,8 +14,36 @@ services:
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "60"
       CORS_ORIGINS: "*"
-      ENABLE_DEMO_WORKER: "true"
-      DATABASE_URL: ""
-      REDIS_URL: ""
-      RABBITMQ_URL: ""
-      OLLAMA_URL: http://host.docker.internal:11434
+      ENABLE_DEMO_WORKER: "false"
+      DATABASE_URL: postgresql+asyncpg://chat:chat@host.docker.internal:5432/chat_app
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

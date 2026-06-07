@@ -17,6 +17,9 @@ from app.schemas.chat import (
     SessionResponse,
     TaskResponse,
 )
+from app.schemas.task import ChatTaskPayload
+from app.services.redis_store import redis_store
+from app.services.task_queue import task_queue
 
 
 def _serialize_user(user: UserRecord) -> UserResponse:
@@ -91,7 +94,13 @@ async def list_messages(user: UserRecord, session_id: UUID) -> list[MessageRespo
     if session.user_id != user.user_id and not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
 
-    messages = await store.list_messages(session_id)
+    if settings.use_external_worker:
+        messages = await redis_store.list_session_messages(session_id)
+        if not messages and settings.use_database:
+            messages = await store.list_messages(session_id)
+    else:
+        messages = await store.list_messages(session_id)
+
     return [_serialize_message(message) for message in messages]
 
 
@@ -115,7 +124,6 @@ async def send_message(
         content=payload.prompt,
         model=payload.model,
     )
-    await store.add_message(user_message)
 
     task = TaskRecord(
         task_id=uuid4(),
@@ -124,16 +132,41 @@ async def send_message(
         prompt=payload.prompt,
         model=payload.model,
     )
-    await store.create_task(task)
 
-    if settings.enable_demo_worker:
-        background_tasks.add_task(_simulate_worker, task.task_id)
+    if settings.use_external_worker:
+        if settings.use_database:
+            await store.add_message(user_message)
+        await redis_store.append_session_message(user_message)
+        await redis_store.create_task(task)
+        await task_queue.publish_task(
+            ChatTaskPayload(
+                task_id=task.task_id,
+                session_id=task.session_id,
+                user_id=task.user_id,
+                prompt=task.prompt,
+                model=task.model,
+                timestamp=task.created_at,
+            )
+        )
+        session.updated_at = user_message.timestamp
+    else:
+        await store.add_message(user_message)
+        await store.create_task(task)
+
+        if settings.enable_demo_worker:
+            background_tasks.add_task(_simulate_worker, task.task_id)
 
     return _serialize_task(task)
 
 
 async def get_task_status(user: UserRecord, task_id: UUID) -> TaskResponse:
-    task = await store.get_task(task_id)
+    if settings.use_external_worker:
+        task = await redis_store.get_task(task_id)
+        if task is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    else:
+        task = await store.get_task(task_id)
+
     if task.user_id != user.user_id and not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
 
@@ -150,6 +183,11 @@ async def list_models(user: UserRecord) -> ModelsResponse:
 async def clear_user_cache(user: UserRecord, target_user_id: UUID) -> dict[str, str]:
     if not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+
+    if settings.use_external_worker:
+        sessions = await store.list_sessions(target_user_id)
+        for session in sessions:
+            await redis_store.clear_session_cache(session.session_id)
 
     await store.clear_user_cache(target_user_id)
     return {"status": "cleared", "user_id": str(target_user_id)}

@@ -167,4 +167,17 @@ class GatewayStore:
             self.cache_by_user.pop(user_id, None)
 
 
-store = GatewayStore()
+class _StoreProxy:
+    """Allows swapping the active store implementation at startup."""
+
+    def __init__(self) -> None:
+        self._impl: GatewayStore | object = GatewayStore()
+
+    def set_impl(self, impl: object) -> None:
+        self._impl = impl
+
+    def __getattr__(self, name: str):
+        return getattr(self._impl, name)
+
+
+store = _StoreProxy()
