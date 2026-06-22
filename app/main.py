@@ -69,3 +69,6 @@ async def shutdown() -> None:
 
     if settings.use_database and isinstance(store._impl, DatabaseStore):
         await store._impl.close()
+
+
+# changes to trigger the github actions workflow
